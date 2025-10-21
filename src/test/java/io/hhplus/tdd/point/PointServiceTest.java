@@ -71,9 +71,16 @@ class PointServiceTest {
         PointHistoryTable pointHistoryTable = mock(PointHistoryTable.class);
         PointService service = new PointService(pointHistoryTable, userPointTable);
 
+
         long id = 100L;
+
+
+        UserPoint expectedUserPoint = UserPoint.empty(id);
+        when(userPointTable.selectById(id)).thenReturn(expectedUserPoint);
+
         UserPoint userPoint = service.getUserPointById(id);
-        assertEquals(userPoint, UserPoint.empty(id));
+        assertEquals(expectedUserPoint.id(), userPoint.id());
+        assertEquals(expectedUserPoint.point(), userPoint.point());
     }
 
 
@@ -94,12 +101,13 @@ class PointServiceTest {
         UserPoint expectedUserPoint = new UserPoint(id, amount, System.currentTimeMillis());
         PointHistory expectedHistory = new PointHistory(1L, id, amount, TransactionType.CHARGE, System.currentTimeMillis());
 
+        when(userPointTable.selectById(id)).thenReturn(UserPoint.empty(id));
         when(userPointTable.insertOrUpdate(id, amount)).thenReturn(expectedUserPoint);
-        when(pointHistoryTable.insert(id, amount, TransactionType.CHARGE, anyLong())).thenReturn(expectedHistory);
+        when(pointHistoryTable.insert(eq(id), eq(amount), eq(TransactionType.CHARGE), anyLong())).thenReturn(expectedHistory);
         UserPoint userPoint = service.chargeUserPointById(id, amount);
 
         assertEquals(expectedUserPoint.point(), userPoint.point());
-        verify(pointHistoryTable.insert(id, amount, TransactionType.CHARGE, anyLong()), times(1));
+        verify(pointHistoryTable, times(1)).insert(eq(id), eq(amount), eq(TransactionType.CHARGE), anyLong());
 
     }
 
@@ -185,7 +193,7 @@ class PointServiceTest {
         when(userPointTable.insertOrUpdate(userId, amount-usePoint)).thenReturn(new UserPoint(userId, amount-usePoint, System.currentTimeMillis()));
         UserPoint result = service.useUserPointById(userId, usePoint);
         assertEquals(expectedPoint, result.point());
-        verify(pointHistoryTable.insert(userId, amount-usePoint, TransactionType.USE, anyLong()), times(1));
+        verify(pointHistoryTable, times(1)).insert(eq(userId), eq(amount-usePoint), eq(TransactionType.USE), anyLong());
     }
 
 
@@ -206,8 +214,8 @@ class PointServiceTest {
 
         UserPoint result = service.useUserPointById(userId, usePoint);
 
-        verify(userPointTable.insertOrUpdate(userId, amount-usePoint), times(0));
-        verify(pointHistoryTable.insert(userId, amount, TransactionType.USE, anyLong()), times(0));
+        verify(userPointTable, times(0)).insertOrUpdate(userId, amount-usePoint);
+        verify(pointHistoryTable, times(0)).insert(eq(userId), eq(amount), eq(TransactionType.USE), anyLong());
         assertEquals(amount, result.point());
     }
 
