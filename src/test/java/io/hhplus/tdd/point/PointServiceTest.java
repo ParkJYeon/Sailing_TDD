@@ -15,16 +15,32 @@ import static org.mockito.Mockito.*;
 class PointServiceTest {
 
     /**
-     * 단위 테스트 사항
+     * 단위 테스트 사항 및 작성 이유
      * 1. 정상 데이터 (UserPoint) 조회 검증
      * 2. 존재하지 않는 id에 대한 UserPoint 조회 검증
+     * ----> userPoint 조회 시, 각 케이스 (table에 존재, 존재X)에 대한 동작 확인이 필요
+     *
      * 3. 기존 사용자 (포인트 존재)의 포인트 충전 검증
      * 4. 신규 사용자 (포인트 X)의 포인트 충전 검증
+     * ----> userPoint 충전 시, 기존에 존재하는 데이터와 새로 처음부터 충전하는 케이스 각각에 대해
+     *          정상적으로 데이터가 저장/수정되는 지에 대한 동작 확인이 필요
+     *          데이터 조회 -> 데이터 삽입의 절차가 제대로 이루어지는 지 확인
+     *          추가적으로 충전의 경우 history에도 추가 동작이 이루어지는 지에 대한 확인이 필요하여
+     *          신규 충전 케이스에 대해 추자적으로 pointHistoryTable 저장 동작까지 확인.
+     *
      * 5. 정상 데이터 (PointHistory) 조회 검증
      * 6. 존재하지 않는 id에 대한 PointHistory 조회 검증
+     * ----> pointHistory 조회 시, 각 케이스 (table에 존재, 존재X)에 대한 동작 확인이 필요
+     *
      * 7. 기존 사용자 포인트 양보다 적게 사용할 떄의 동작 검증
      * 8. 보유하고 있는 포인트 양보다 많게 사용할 때 실패 동작 검증
+     * ----> userPoint 사용 시, 정상케이스 (기존 포인트 >= 사용할 포인트)에서는 데이터가 수정되는지,
+     *          비정상케이스 (기존포인트 < 사용할 포인트)에서는 데이터 수정이 이루어지지 않는지에 대한 동작 확인이 필요
+     *          UserPoint 데이터 조회는 모두 이루어져야하나
+     *          정상 케이스에 대해서는 userPointTable, pointHistoryTable에서의 insert 동작이 모두 이루어져야하며
+     *          비정상 케이스에 대해서는 두 insert 동작 모두 호출되지 않아야함
      */
+
 
     @Test
     @DisplayName("존재하는 id에 대한 userPoint 조회 시 유효한 데이터가 반환된다.")
@@ -136,7 +152,7 @@ class PointServiceTest {
 
     @Test
     @DisplayName("사용 내역이 없는 user의 id로 내역을 조회하면 빈 PointHistory 리스트가 조회된다.")
-    void verify_select_UserPointHistory_By_ExistingId() {
+    void verify_select_UserPointHistory_By_NotExistingId() {
         UserPointTable userPointTable = mock(UserPointTable.class);
         PointHistoryTable pointHistoryTable = mock(PointHistoryTable.class);
         PointService service = new PointService(pointHistoryTable, userPointTable);
@@ -163,7 +179,7 @@ class PointServiceTest {
         long expectedPoint = amount - usePoint;
 
         when(userPointTable.selectById(userId)).thenReturn(new UserPoint(userId, amount, System.currentTimeMillis()));
-        boolean isPossibleToUsePoint = service.checkPossible(amount, usePoint);
+        boolean isPossibleToUsePoint = service.checkPossibleToUseUserPoint(amount, usePoint);
         assertThat(isPossibleToUsePoint).isTrue();
 
         when(userPointTable.insertOrUpdate(userId, amount-usePoint)).thenReturn(new UserPoint(userId, amount-usePoint, System.currentTimeMillis()));
@@ -175,7 +191,7 @@ class PointServiceTest {
 
     @Test
     @DisplayName("보유하고 있는 포인트의 양보다 더 많이 사용할 경우 포인트 차감이 정상적으로 이루어지지 않는다")
-    void verify_usePoint_Normal() {
+    void verify_usePoint_Abnormal() {
         UserPointTable userPointTable = mock(UserPointTable.class);
         PointHistoryTable pointHistoryTable = mock(PointHistoryTable.class);
         PointService service = new PointService(pointHistoryTable, userPointTable);
@@ -185,13 +201,14 @@ class PointServiceTest {
         long usePoint = 100L;
 
         when(userPointTable.selectById(userId)).thenReturn(new UserPoint(userId, amount, System.currentTimeMillis()));
-        boolean isPossibleToUsePoint = service.checkPossible(amount, usePoint);
+        boolean isPossibleToUsePoint = service.checkPossibleToUseUserPoint(amount, usePoint);
         assertThat(isPossibleToUsePoint).isFalse();
 
         UserPoint result = service.useUserPointById(userId, usePoint);
 
-        verify(userPointTable.insertOrUpdate(userId, amount-usePoint), times(0))
+        verify(userPointTable.insertOrUpdate(userId, amount-usePoint), times(0));
         verify(pointHistoryTable.insert(userId, amount, TransactionType.USE, anyLong()), times(0));
+        assertEquals(amount, result.point());
     }
 
 
